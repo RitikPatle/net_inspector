@@ -1,0 +1,71 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.50.3
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        run: |
+          flutter pub get
+          (cd example && flutter pub get)
+
+      - name: Format
+        run: dart format --output=none --set-exit-if-changed .
+
+      - name: Analyze
+        run: |
+          flutter analyze
+          (cd example && flutter analyze)
+
+      - name: Test
+        run: |
+          flutter test --coverage
+          (cd example && flutter test)
+
+      - name: Check Flutter still uses Share.invoke
+        run: bash tool/check_flutter_internals.sh
+
+      - name: Verify release safety (no net_inspector imports in example/lib)
+        run: dart run bin/verify.dart example/lib
+
+      - name: Publish dry run
+        run: dart pub publish --dry-run
+
+  native:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.50.3
+          channel: stable
+          cache: true
+
+      - name: iOS shake math (Swift)
+        run: bash tool/test_shake_math_ios.sh
+
+      - name: Android shake math (JUnit)
+        run: |
+          cd example
+          flutter pub get
+          flutter build apk --debug -t dev/main_dev.dart
+          (cd android && ./gradlew :net_inspector:testDebugUnitTest)
+
+      - name: iOS simulator build (Swift Package Manager)
+        run: |
+          cd example
+          flutter build ios --simulator --debug -t dev/main_dev.dart

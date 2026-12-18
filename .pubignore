@@ -1,0 +1,21 @@
+# When .pubignore exists, pub ignores .gitignore, so those entries are repeated.
+.dart_tool/
+.idea/
+.vscode/
+*.iml
+.DS_Store
+.github/
+.metadata
+build/
+coverage/
+doc/
+pubspec.lock
+.flutter-plugins-dependencies
+example/build/
+example/.dart_tool/
+example/**/Pods/
+example/**/.gradle/
+example/**/ephemeral/
+example/**/local.properties
+example/**/GeneratedPluginRegistrant.*
+publish_info_pub_dev.md

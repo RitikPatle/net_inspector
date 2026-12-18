@@ -1,0 +1,65 @@
+# ==========================================
+# Operating System & IDE Files
+# ==========================================
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+*.class
+*.log
+*.pyc
+*.swp
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+
+# ==========================================
+# Flutter / Dart Build Outputs & Documentation
+# ==========================================
+build/
+**/build/
+.dart_tool/
+**/.dart_tool/
+coverage/
+**/coverage/
+doc/
+**/doc/
+.packages
+**/.packages
+.flutter-plugins
+.flutter-plugins-dependencies
+**/.flutter-plugins-dependencies
+pubspec.lock
+**/pubspec.lock
+
+# ==========================================
+# Android Native Build Files
+# ==========================================
+.gradle/
+**/.gradle/
+local.properties
+**/local.properties
+captures/
+**/captures/
+
+# ==========================================
+# iOS / macOS Native Build Files
+# ==========================================
+Pods/
+**/Pods/
+ephemeral/
+**/ephemeral/
+.symlinks/
+**/.symlinks/
+DerivedData/
+**/DerivedData/
+profile
+**/profile
+!example/android/app/src/profile/
+!example/android/app/src/profile/**
+publish_info_pub_dev.md

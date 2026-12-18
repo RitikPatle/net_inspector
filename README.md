@@ -14,7 +14,8 @@ An in-app HTTP network inspector for Flutter apps on **Android** and **iOS**. Ca
 - **Header & Secret Redaction**: Configurable header visibility (`show`, `mask`, `hide`) and recursive JSON body key masking in both UI and exports.
 - **Multiple Triggers**: Shake device to open, draggable floating pill showing passed (green), unusual (yellow) and failed (red) counts, or programmatic `open()` / `close()` from code. All toggles persist across restarts.
 - **Exporters**: One-tap exports to **cURL commands**, **HAR 1.2 format** (Chrome DevTools / Charles compatible), and **Plain Text summaries** via system share sheet or clipboard.
-- **Release Safety CLI**: Build check (`dart run net_inspector:verify`) for CI pipelines that fails if `lib/` imports `package:net_inspector`.
+- **Replay & mock**: Resend any captured call in one tap from its detail screen, and return fake responses or add delays to matching URLs to test error and slow-network states.
+- **Release Safety CLI**: Build check (`dart run net_inspector:verify`) for CI pipelines that fails if `lib/` imports `package:net_inspector` (apps with flavors can allow their one dev-tools file with `--allow`).
 
 ---
 
@@ -32,18 +33,18 @@ An in-app HTTP network inspector for Flutter apps on **Android** and **iOS**. Ca
 
 ---
 
-## Setup: pick one of two ways
+## Setup: pick a way
 
-| | **Option A: Quick setup** | **Option B: Recommended setup** |
-|---|---|---|
-| Best for | Getting started, small apps, learning | Teams, CI, apps you publish often |
-| Files to change | Only `lib/main.dart` | Add `lib/bootstrap.dart` and `dev/main_dev.dart` |
-| Dependency type | `dependencies` | `dev_dependencies` |
-| In release builds | Turns itself off, but its code and a little native shake-detection code are still bundled in your app | Nothing from the inspector is in your app |
-| Before publishing | **Comment out the marked lines** (see the cautions below) | Nothing to do |
-| `dart run net_inspector:verify` | Not used (it would report your `main.dart`) | Use it in CI |
+| | **Option A: Quick setup** | **Option B: Recommended setup** | **Option C: Apps with flavors** |
+|---|---|---|---|
+| Best for | Getting started, small apps, learning | Teams, CI, apps you publish often | Apps with `lib/main_development.dart`, `lib/main_staging.dart`, `lib/main_production.dart` |
+| Files to change | Only `lib/main.dart` | Add `lib/bootstrap.dart` and `dev/main_dev.dart` | Add one dev-tools file; your startup code and flavor entry points |
+| Dependency type | `dependencies` | `dev_dependencies` | `dev_dependencies` |
+| In release builds | Turns itself off, but its code and a little native shake-detection code are still bundled in your app | Nothing from the inspector is in your app | Production: nothing. Staging `--release`: works if you opt in (no shake) |
+| Before publishing | **Comment out the marked lines** (see the cautions below) | Nothing to do | Nothing to do |
+| `dart run net_inspector:verify` | Not used (it would report your `main.dart`) | Use it in CI | Use it in CI with `--allow <dev-tools file>` |
 
-Both ways give you the same inspector. You can start with A and switch to B later (see "Moving from A to B").
+All three give you the same inspector. You can start with A and switch to B later (see "Moving from A to B").
 
 ### Option A: Quick setup (only `main.dart`)
 
@@ -168,6 +169,83 @@ final inspector = NetInspector(allowInRelease: true);
 
 Keep the production entry point free of any `net_inspector` import. If the package is a `dev_dependency`, Flutter strips its native code from release builds, so the pill, screens and capture work but shake-to-open is not available there (the switch shows as unavailable).
 
+### Option C: Apps with flavors
+
+If your app has one entry point per flavor under `lib/`, keep **all** inspector code in one file and let only the development and staging entry points use it. Production never imports it, so production builds contain none of it.
+
+1. Add the package as a dev dependency
+
+```bash
+flutter pub add dev:net_inspector
+```
+
+2. Create the one dev-tools file (the only file that imports the package)
+
+```dart
+// lib/dev_tools/http_inspector.dart
+// Only main_development.dart and main_staging.dart import this file.
+// ignore_for_file: depend_on_referenced_packages
+import 'package:dio/dio.dart';
+import 'package:flutter/widgets.dart';
+import 'package:net_inspector/net_inspector.dart';
+
+Future<Widget Function(Widget app)> startHttpInspector(Dio dio) async {
+  final inspector = NetInspector(
+    // Testers' staging builds are --release. Safe only because production
+    // never imports this file.
+    allowInRelease: true,
+  );
+  dio.interceptors.add(inspector.dioInterceptor());
+  await inspector.initSettings();
+  return inspector.wrap;
+}
+```
+
+The `ignore_for_file` line is needed because a file under `lib/` imports a dev dependency on purpose. Don't copy it anywhere else.
+
+3. Give your shared startup code an optional hook
+
+```dart
+// lib/bootstrap.dart
+import 'dart:async';
+
+import 'package:flutter/widgets.dart';
+
+import 'app.dart'; // where MyApp lives
+
+Future<void> bootstrap({FutureOr<Widget Function(Widget app)> Function()? devTools}) async {
+  WidgetsFlutterBinding.ensureInitialized();
+  // ...your own setup (Firebase, dependency injection)...
+  final wrap = await devTools?.call();
+  const Widget app = MyApp();
+  runApp(wrap == null ? app : wrap(app));
+}
+```
+
+4. Pass the hook from the development and staging entry points only
+
+```dart
+// lib/main_staging.dart (main_development.dart is the same)
+void main() => bootstrap(devTools: () => startHttpInspector(apiDio)); // your app's API Dio
+
+// lib/main_production.dart: no inspector
+void main() => bootstrap();
+```
+
+5. Check it in CI
+
+```bash
+dart run net_inspector:verify --allow lib/dev_tools/http_inspector.dart
+```
+
+This fails if any other file under `lib/` imports the package. It can't tell which files production reaches, so also make sure nothing that `main_production.dart` imports (directly or through other files) imports the dev-tools file. A small test that follows those imports does this well.
+
+| Build | Inspector | Shake to open |
+|---|---|---|
+| Development or staging, debug or profile | Yes | Yes |
+| Staging `--release` (with `allowInRelease: true`) | Yes: pill, screens and capture | No (native code is stripped from release builds) |
+| Production, any mode | Not in the app | Not in the app |
+
 ### Moving from A to B
 
 1. Move `MyApp` startup into `lib/bootstrap.dart` (step B2) and make `lib/main.dart` call `bootstrap()` (step B3).
@@ -205,6 +283,43 @@ inspector.close();
 inspector.clear();
 ```
 
+### Replay a call
+
+Open a call and tap **Replay** to send the same request again (same method, URL, headers and body). The new call appears at the top of the list. Replay sends it with `package:http`, so your Dio interceptors (for example a token refresh) don't run for it.
+
+### Mock responses and slow networks
+
+Return a fake response, add a delay, or both, for every call whose URL contains a text or matches a `RegExp`:
+
+```dart
+import 'dart:convert';
+
+final inspector = NetInspector(
+  config: InspectorConfig(
+    mockRules: [
+      // Answer without calling the server.
+      MockResponseRule(
+        urlPattern: '/v1/profile',
+        response: NetResponse(
+          statusCode: 500,
+          headers: {'content-type': 'application/json'},
+          body: utf8.encode('{"error":"Something went wrong"}'),
+        ),
+      ),
+      // Call the server, but 3 seconds later.
+      MockResponseRule(urlPattern: RegExp(r'/v1/feed'), delay: Duration(seconds: 3)),
+    ],
+  ),
+);
+
+// Or change them while the app runs:
+final slowSearch = MockResponseRule(urlPattern: '/search', delay: Duration(seconds: 2));
+inspector.addMockRule(slowSearch);
+inspector.removeMockRule(slowSearch);
+```
+
+Mock rules apply to calls made through `inspector.dioInterceptor()` and `inspector.httpClient()`, not to traffic seen only through `captureAllHttp()`. Rules are checked in order: the delay of every matching rule is applied, and the first matching rule that has a `response` answers the call. Mocked calls appear in the list like any other call. Like everything else, they do nothing in release builds unless you set `allowInRelease`.
+
 ---
 
 ## Configuration (`InspectorConfig`)
@@ -220,6 +335,8 @@ inspector.clear();
 | `maxCalls` | `int` | `500` | In-memory ring buffer call limit. |
 | `maxBodyBytes` | `int` | `1024 * 1024` | Maximum byte size stored per request/response body. |
 | `persistSettings` | `bool` | `true` | Whether runtime setting toggles persist to disk. |
+| `followAppTheme` | `bool` | `true` | Whether the inspector screens use your app's colours, fonts and light/dark mode (`false` keeps the inspector's own theme). |
+| `mockRules` | `List<MockResponseRule>` | `[]` | Fake responses and delays for matching URLs (see "Mock responses and slow networks"). |
 
 ---
 
@@ -248,13 +365,17 @@ await InspectorShare.shareCallsAsHar(inspector.currentCalls, config: inspector.e
 
 ## Release Safety Check (`verify`)
 
-For the **recommended setup (Option B)** only. Add this step to your CI pipeline to guarantee no dev entrypoints or debug imports leak into `lib/` (with the quick setup it would report your `main.dart`, which is expected):
+For **Option B** and **Option C**. Add this step to your CI pipeline to guarantee no dev entrypoints or debug imports leak into `lib/` (with the quick setup it would report your `main.dart`, which is expected):
 
 ```bash
+# Option B
 dart run net_inspector:verify
+
+# Option C: allow your one dev-tools file (repeat --allow for more files)
+dart run net_inspector:verify --allow lib/dev_tools/http_inspector.dart
 ```
 
-Exits non-zero if any `.dart` file under `lib/` imports `package:net_inspector`.
+Exits non-zero if any `.dart` file under `lib/` (other than the allowed files) imports `package:net_inspector`. Pass a folder as the first argument to check somewhere other than `lib/`.
 
 ---
 

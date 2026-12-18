@@ -16,7 +16,6 @@ Thumbs.db
 *.iml
 *.ipr
 *.iws
-.vscode/
 
 # ==========================================
 # Flutter / Dart Build Outputs & Documentation
@@ -63,3 +62,5 @@ profile
 !example/android/app/src/profile/
 !example/android/app/src/profile/**
 publish_info_pub_dev.md
+config.bat
+node_modules

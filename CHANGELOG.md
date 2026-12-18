@@ -1,3 +1,9 @@
+## 0.1.1
+
+* **Apps with flavors**: New "Option C" setup in the README for apps with `lib/main_development.dart`, `lib/main_staging.dart` and `lib/main_production.dart`: one dev-tools file under `lib/`, used only by the development and staging entry points.
+* **Verify**: `dart run net_inspector:verify --allow <file>` skips the listed files (repeatable, also `--allow=<file>`), so apps with flavors can check the rest of `lib/` in CI.
+* **Docs**: README now covers replaying a call, mock responses and delays (`MockResponseRule`, `addMockRule`/`removeMockRule`), and lists `followAppTheme` and `mockRules` in the configuration table.
+
 ## 0.1.0
 
 * **Core Engine**: Immutable network models (`NetCall`, `NetRequest`, `NetResponse`, `NetError`), ring buffer `CallStore`, recursive JSON key redactor, `BodyCodec` with gzip decompression & body size truncation, and JSON settings persistence (`SettingsStore`).

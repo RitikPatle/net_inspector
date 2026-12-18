@@ -2,7 +2,7 @@ name: net_inspector
 description: >-
   In-app HTTP inspector for Flutter (Android and iOS). Captures dio, http and
   dart:io traffic, masks secrets, and stays out of release builds.
-version: 0.1.0
+version: 0.1.1
 repository: https://github.com/RitikPatle/net_inspector
 issue_tracker: https://github.com/RitikPatle/net_inspector/issues
 documentation: https://github.com/RitikPatle/net_inspector#readme

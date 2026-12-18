@@ -1,5 +1,6 @@
 # When .pubignore exists, pub ignores .gitignore, so those entries are repeated.
 .dart_tool/
+.claude/
 .idea/
 .vscode/
 *.iml

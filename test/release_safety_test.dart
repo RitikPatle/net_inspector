@@ -54,6 +54,53 @@ void main() {
       },
     );
 
+    test('verify CLI skips only the files passed with --allow', () async {
+      const import = "import 'package:net_inspector/net_inspector.dart';\n";
+      final devTools = File('${tempDir.path}/dev_tools/http_inspector.dart');
+      await devTools.create(recursive: true);
+      await devTools.writeAsString(import);
+
+      final allowed = Process.runSync('dart', [
+        'run',
+        'bin/verify.dart',
+        tempDir.path,
+        '--allow',
+        devTools.path,
+      ]);
+      expect(allowed.exitCode, 0);
+      expect(allowed.stdout.toString(), contains('allowed (not checked)'));
+
+      final equalsForm = Process.runSync('dart', [
+        'run',
+        'bin/verify.dart',
+        tempDir.path,
+        '--allow=${devTools.path}',
+      ]);
+      expect(equalsForm.exitCode, 0);
+
+      await File('${tempDir.path}/feature.dart').writeAsString(import);
+      final leaked = Process.runSync('dart', [
+        'run',
+        'bin/verify.dart',
+        tempDir.path,
+        '--allow',
+        devTools.path,
+      ]);
+      expect(leaked.exitCode, 1);
+      expect(leaked.stderr.toString(), contains('feature.dart'));
+      expect(leaked.stderr.toString(), isNot(contains('http_inspector.dart')));
+    });
+
+    test('verify CLI rejects --allow without a file', () {
+      final result = Process.runSync('dart', [
+        'run',
+        'bin/verify.dart',
+        tempDir.path,
+        '--allow',
+      ]);
+      expect(result.exitCode, 64);
+    });
+
     test('NetInspector isActive is false when config.enabled is false', () {
       final inspector = NetInspector(
         config: const InspectorConfig(enabled: false),
